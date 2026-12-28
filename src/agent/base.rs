@@ -4,10 +4,12 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use futures::StreamExt;
+use tracing::instrument;
 
 use crate::context::Message;
 use crate::llm::{InvokeModelRequest, Model, Usage};
 use crate::memory::MemoryStore;
+use crate::telemetry::span::AgentSpan;
 use crate::tools::ToolBox;
 use crate::tools::{FunctionCall, ToolCallRequest, ToolResponse};
 
@@ -21,6 +23,7 @@ const DEFAULT_MAX_TOOL_RESULT_CHARS: usize = 4000;
 
 // BaseAgent, Agent最小单元
 pub(super) struct BaseAgent {
+    // agent自己的id
     pub(super) id: String,
     pub(super) system_prompt: String,
     pub(super) max_steps: u32,
@@ -48,11 +51,15 @@ impl BaseAgent {
     }
 
     // 非流式执行
+    #[instrument(name = "agent.run", skip(self, ctx))]
     pub async fn run(
         &self,
         ctx: &RunContext,
         input: AgentInput,
     ) -> Result<AgentOutput, AgentError> {
+        // otel
+        let span = AgentSpan::make_span(&self.id);
+
         let tools_spec = self.toolbox.list();
 
         let mut history = Vec::new();
@@ -75,7 +82,8 @@ impl BaseAgent {
         let mut usage = Usage::default();
 
         for _ in 1..=self.max_steps {
-            let invoke_request = InvokeModelRequest::new(history.clone(), tools_spec.clone());
+            let invoke_request =
+                InvokeModelRequest::new(&self.id, history.clone(), tools_spec.clone());
             let model_response = self.llm.invoke(invoke_request).await?;
             usage.accumulate(&model_response.usage);
 
@@ -177,7 +185,7 @@ impl BaseAgent {
             let mut usage = Usage::default();
 
             for _ in 1..=max_steps {
-                let invoke_request = InvokeModelRequest::new(history.clone(), tools_spec.clone());
+                let invoke_request = InvokeModelRequest::new(&self.id,history.clone(), tools_spec.clone());
                 let mut stream_response = model.invoke_streamable(invoke_request).await?;
 
                 let mut content = String::new();

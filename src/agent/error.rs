@@ -12,17 +12,17 @@ type ErrorLocation = &'static Location<'static>;
 
 #[derive(Debug, Error)]
 pub enum AgentError {
-    #[error("Agent 执行失败: {message}（发生于 {location}）")]
+    #[error("Agent 执行失败: {message}（at {location}）")]
     Other {
         message: String,
         location: ErrorLocation,
     },
-    #[error("超过最大推理步数 {max_steps}，仍未得到最终答案（发生于 {location}）")]
+    #[error("超过最大推理步数 {max_steps}，仍未得到最终答案（at {location}）")]
     MaxStepsExceeded {
         max_steps: u32,
         location: ErrorLocation,
     },
-    #[error("io error: {source}（发生于 {location}）")]
+    #[error("io error: {source}（at {location}）")]
     Io {
         source: std::io::Error,
         location: ErrorLocation,
@@ -54,7 +54,7 @@ pub enum AgentError {
         location: ErrorLocation,
     },
 
-    #[error("JSON 序列化失败: {source}（发生于 {location}）")]
+    #[error("JSON 序列化失败: {source}（at {location}）")]
     Json {
         source: serde_json::Error,
         location: ErrorLocation,

@@ -16,7 +16,7 @@ pub enum TeamError {
         location: ErrorLocation,
     },
 
-    #[error("Team 执行失败: {message}（发生于 {location}）")]
+    #[error("Team 执行失败: {message}（at {location}）")]
     Other {
         message: String,
         location: ErrorLocation,

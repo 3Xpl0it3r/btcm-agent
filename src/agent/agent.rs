@@ -23,6 +23,7 @@ const DEFAULT_SYSTEM_PROMPT: &str = "你是一个能够调用工具的智能助�
 pub struct Agent {
     base_agent: BaseAgent,
     session: Arc<Session>,
+    // 充当sessionid的同时也充当conveesation, 后面是否拆分再说
     session_id: String,
     session_path: Option<PathBuf>,
     current_model: String,

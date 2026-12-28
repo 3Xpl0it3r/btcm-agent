@@ -11,7 +11,7 @@ use crate::llm::Usage;
 
 use super::error::AgentError;
 
-#[derive(JsonSchema, Serialize, Deserialize)]
+#[derive(JsonSchema, Serialize, Deserialize, Debug)]
 pub struct AgentInput {
     pub content: String,
 }

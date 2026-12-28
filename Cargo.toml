@@ -29,8 +29,14 @@ serpapi = "1.3.0"
 thiserror = "2.0.18"
 tokio = { version = "1.54.1", features = ["fs", "macros", "rt", "rt-multi-thread", "sync", "time", "signal"] }
 tracing = "0.1.44"
-tracing-subscriber = "0.3.23"
+tracing-subscriber = { version = "0.3.23", features = ["json", "env-filter"] }
 async-stream = "0.3.6"
 futures = "0.3.34"
+opentelemetry = { version = "0.33.1", features = ["metrics"] }
+opentelemetry_sdk = { version = "0.33.1", features = ["trace", "logs", "metrics"] }
+opentelemetry-stdout = { version = "0.33.2", features = ["trace", "logs", "metrics"] }
+opentelemetry-appender-tracing = "0.33.1"
+opentelemetry-otlp = { version = "0.33.1", features = ["http-proto", "trace", "logs", "metrics", "grpc-tonic"] }
+tracing-opentelemetry = "0.34.0"
 
 

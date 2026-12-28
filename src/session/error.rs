@@ -12,7 +12,7 @@ pub enum SessionError {
         source: std::io::Error,
         location: ErrorLocation,
     },
-    #[error("解析 session 文件失败: {source}（发生于 {location}）")]
+    #[error("解析 session 文件失败: {source}（at {location}）")]
     Parse {
         source: serde_json::Error,
         location: ErrorLocation,

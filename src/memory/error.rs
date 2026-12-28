@@ -8,16 +8,16 @@ type ErrorLocation = &'static Location<'static>;
 
 #[derive(Debug, Error)]
 pub enum MemoryError {
-    #[error("记忆操作失败: {message}（发生于 {location}）")]
+    #[error("记忆操作失败: {message}（at {location}）")]
     Other {
         message: String,
         location: ErrorLocation,
     },
 
-    #[error("记忆条目不存在: {id}（发生于 {location}）")]
+    #[error("记忆条目不存在: {id}（at {location}）")]
     NotFound { id: String, location: ErrorLocation },
 
-    #[error("记忆条目与已有记录冲突: {existing_id}（发生于 {location}）")]
+    #[error("记忆条目与已有记录冲突: {existing_id}（at {location}）")]
     Conflict {
         existing_id: String,
         location: ErrorLocation,

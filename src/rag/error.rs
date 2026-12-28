@@ -8,7 +8,7 @@ type ErrorLocation = &'static Location<'static>;
 
 #[derive(Debug, Error)]
 pub enum RagError {
-    #[error("RAG 操作失败: {message}（发生于 {location}）")]
+    #[error("RAG 操作失败: {message}（at {location}）")]
     Other {
         message: String,
         location: ErrorLocation,

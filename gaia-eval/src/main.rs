@@ -8,10 +8,10 @@ pub mod types;
 
 use std::path::Path;
 
+use btcm_agent::agent::{Agent, AgentConfig};
 use tokio::task::JoinSet;
 use tracing::Level;
 use tracing_subscriber::FmtSubscriber;
-use btcm_agent::agent::{Agent, AgentConfig};
 
 use self::dataset::load_gaia_level1;
 use self::error::GaiaEvalError;

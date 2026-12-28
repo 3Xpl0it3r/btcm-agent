@@ -8,7 +8,7 @@ type ErrorLocation = &'static Location<'static>;
 
 #[derive(Debug, Error)]
 pub enum McpError {
-    #[error("MCP 调用失败: {message}（发生于 {location}）")]
+    #[error("MCP 调用失败: {message}（at {location}）")]
     Other {
         message: String,
         location: ErrorLocation,

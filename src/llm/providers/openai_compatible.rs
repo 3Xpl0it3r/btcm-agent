@@ -15,6 +15,7 @@ use async_openai::types::chat::{
 };
 use async_trait::async_trait;
 use futures::StreamExt;
+use tracing::Instrument;
 
 use crate::context::{Message, MessageContent, MessageRole};
 use crate::llm::config::ModelProviderConfig;
@@ -23,7 +24,10 @@ use crate::llm::{
     InvokeModelRequest, Model, ModelResponse, ModelStreamResponse, StreamResponseChunk,
     StreamToolCallChunk, Usage,
 };
+use crate::telemetry::span::LlmSpan;
 use crate::tools::{CustomToolCall, FunctionCall, ToolCallRequest, ToolSpec};
+
+const PROVIDER_NAME: &str = "openai-compatible";
 
 pub(in crate::llm) struct OpenAiCompatibleProvider {
     client: OpenAiClient<OpenAIConfig>,
@@ -80,14 +84,31 @@ impl From<ModelProviderConfig> for OpenAiCompatibleProvider {
 
 #[async_trait]
 impl Model for OpenAiCompatibleProvider {
+    fn model_id(&self) -> &str {
+        &self.model
+    }
+    fn provider(&self) -> &str {
+        PROVIDER_NAME
+    }
     async fn invoke(&self, request: InvokeModelRequest) -> Result<ModelResponse, LlmError> {
+        let conversation_id = request.conversaion_id.clone();
         let request = self.build_openai_request(&request)?;
-        let completion = self.client.chat().create(request).await?;
+
+        let model_span = LlmSpan::new(conversation_id, &self.model);
+
+        let completion = self
+            .client
+            .chat()
+            .create(request)
+            .instrument(model_span.span())
+            .await?;
 
         let usage = completion
             .usage
             .as_ref()
             .map_or_else(Usage::default, Usage::from);
+
+        model_span.record_usage(usage.input_tokens, usage.output_tokens);
 
         let Some(choice) = completion.choices.into_iter().next() else {
             return Err(LlmError::other("模型没有返回内容"));

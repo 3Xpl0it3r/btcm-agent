@@ -10,4 +10,7 @@ pub trait Model: Sync + Send {
         &self,
         request: InvokeModelRequest,
     ) -> Result<ModelStreamResponse, LlmError>;
+
+    fn provider(&self) -> &str;
+    fn model_id(&self) -> &str;
 }

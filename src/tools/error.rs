@@ -8,13 +8,13 @@ type ErrorLocation = &'static Location<'static>;
 
 #[derive(Debug, Error)]
 pub enum ToolError {
-    #[error("工具调用失败: {message}（发生于 {location}）")]
+    #[error("工具调用失败: {message}（at {location}）")]
     Other {
         message: String,
         location: ErrorLocation,
     },
 
-    #[error("参数解析失败: {source}（发生于 {location}）")]
+    #[error("参数解析失败: {source}（at {location}）")]
     ParseError {
         source: serde_json::Error,
         location: ErrorLocation,

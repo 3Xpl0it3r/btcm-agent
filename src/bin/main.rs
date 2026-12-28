@@ -1,12 +1,22 @@
-use std::path::Path;
 // Copyright 2026 btcm-agent Project Authors. Licensed under Apache-2.0.
+use std::path::Path;
 
 use btcm_agent::agent::config::AgentConfig;
 use btcm_agent::agent::error::AgentError;
 use btcm_agent::agent::{Agent, AgentInput};
+use btcm_agent::telemetry::{TelemetryConfig, TelemetryGuard};
+
 #[tokio::main]
 async fn main() -> Result<(), AgentError> {
-    dotenvy::from_path(Path::new(".env_mota")).expect(".env not found");
+    dotenvy::from_path(Path::new(".env")).expect(".env not found");
+
+    let telemetry_guard = match TelemetryGuard::init(TelemetryConfig::default()) {
+        Ok(guard) => guard,
+        Err(e) => {
+            tracing::error!("{e}");
+            std::process::exit(-1);
+        }
+    };
 
     let mut session_id = None;
     let mut question_parts = Vec::new();
@@ -35,9 +45,14 @@ async fn main() -> Result<(), AgentError> {
         Some(id) => agent.with_session_id(id)?,
         None => agent,
     };
-    println!("current_session_id {}", agent.session_id());
-    let output = agent.run(AgentInput::new(question)).await?;
-    println!("{output}");
+    tracing::info!("session id: {}", agent.session_id());
+
+    match agent.run(AgentInput::new(question)).await {
+        Ok(outout) => tracing::info!("{outout}"),
+        Err(e) => tracing::error!("{e}"),
+    }
+
+    telemetry_guard.shutdown();
 
     Ok(())
 }

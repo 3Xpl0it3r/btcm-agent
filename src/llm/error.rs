@@ -9,22 +9,22 @@ type ErrorLocation = &'static Location<'static>;
 
 #[derive(Debug, Error)]
 pub enum LlmError {
-    #[error("调用 openai 失败: {source}（发生于 {location}）")]
+    #[error("调用 openai 失败: {source}（at {location}）")]
     OpenAi {
         source: Box<OpenAIError>,
         location: ErrorLocation,
     },
-    #[error("HTTP 请求失败: {source}（发生于 {location}）")]
+    #[error("HTTP 请求失败: {source}（at {location}）")]
     Http {
         source: reqwest::Error,
         location: ErrorLocation,
     },
-    #[error("模型调用失败: {message}（发生于 {location}）")]
+    #[error("模型调用失败: {message}（at {location}）")]
     Other {
         message: String,
         location: ErrorLocation,
     },
-    #[error("JSON 序列化失败: {source}（发生于 {location}）")]
+    #[error("JSON 序列化失败: {source}（at {location}）")]
     Json {
         source: serde_json::Error,
         location: ErrorLocation,

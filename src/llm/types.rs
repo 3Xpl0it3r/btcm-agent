@@ -17,13 +17,19 @@ pub type ModelStreamResponse =
 // 大模型请求
 #[derive(Default, Clone)]
 pub struct InvokeModelRequest {
+    pub conversaion_id: String,
     pub messages: Vec<Message>,
     pub tools: Vec<ToolSpec>,
 }
 
 impl InvokeModelRequest {
-    pub fn new(messages: impl Into<Vec<Message>>, tools: impl Into<Vec<ToolSpec>>) -> Self {
+    pub fn new(
+        conversation_id: impl Into<String>,
+        messages: impl Into<Vec<Message>>,
+        tools: impl Into<Vec<ToolSpec>>,
+    ) -> Self {
         Self {
+            conversaion_id: conversation_id.into(),
             messages: messages.into(),
             tools: tools.into(),
         }
