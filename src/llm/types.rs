@@ -81,3 +81,25 @@ impl Usage {
         self.reasoning_tokens += other.reasoning_tokens;
     }
 }
+
+// 针对span 输出trace  信息
+impl Serialize for ModelResponse {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeMap;
+
+        let mut state = serializer.serialize_map(None)?;
+        state.serialize_entry("role", "assistant")?;
+
+        let content = (!self.content.is_empty()).then_some(self.content.as_str());
+        state.serialize_entry("content", &content)?;
+
+        if !self.tool_calls.is_empty() {
+            state.serialize_entry("tool_calls", &self.tool_calls)?;
+        }
+
+        state.end()
+    }
+}

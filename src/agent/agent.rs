@@ -6,6 +6,7 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::{Serialize, de::DeserializeOwned};
 
+use crate::context::Message;
 use crate::llm::LlmBuilder;
 use crate::memory::MemoryStore;
 use crate::session::Session;
@@ -37,7 +38,7 @@ impl Agent {
         let llm = LlmBuilder::default().with_config((&config).into()).build();
         let mut base_agent = BaseAgent::new(random_id("agent"), llm, DEFAULT_SYSTEM_PROMPT);
 
-        let toolbox = ToolBox::default();
+        let toolbox = ToolBox::with_builtin();
         base_agent.toolbox = Arc::new(toolbox);
 
         Ok(Self {
@@ -51,12 +52,15 @@ impl Agent {
 
     pub async fn run(&self, input: AgentInput) -> Result<AgentOutput, AgentError> {
         let ctx = RunContext::new(self.session.clone());
-        self.base_agent.run(&ctx, input).await
+        self.base_agent
+            .run(&ctx, Message::user(input.content))
+            .await
     }
 
     pub async fn run_stream(&self, input: AgentInput) -> AgentStream<'_> {
         let ctx = RunContext::new(self.session.clone());
-        self.base_agent.run_stream(&ctx, input)
+        self.base_agent
+            .run_stream(&ctx, Message::user(input.content))
     }
 
     pub fn toolbox(mut self, toolbox: ToolBox) -> Result<Self, AgentError> {

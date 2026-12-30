@@ -33,10 +33,11 @@ tracing-subscriber = { version = "0.3.23", features = ["json", "env-filter"] }
 async-stream = "0.3.6"
 futures = "0.3.34"
 opentelemetry = { version = "0.33.1", features = ["metrics"] }
-opentelemetry_sdk = { version = "0.33.1", features = ["trace", "logs", "metrics"] }
+opentelemetry_sdk = { version = "0.33.1", features = ["trace", "logs", "metrics", "testing"] }
 opentelemetry-stdout = { version = "0.33.2", features = ["trace", "logs", "metrics"] }
 opentelemetry-appender-tracing = "0.33.1"
 opentelemetry-otlp = { version = "0.33.1", features = ["http-proto", "trace", "logs", "metrics", "grpc-tonic"] }
 tracing-opentelemetry = "0.34.0"
+base64 = "0.23.1"
 
 

@@ -84,40 +84,44 @@ impl From<ModelProviderConfig> for OpenAiCompatibleProvider {
 
 #[async_trait]
 impl Model for OpenAiCompatibleProvider {
-    fn model_id(&self) -> &str {
-        &self.model
-    }
-    fn provider(&self) -> &str {
-        PROVIDER_NAME
-    }
     async fn invoke(&self, request: InvokeModelRequest) -> Result<ModelResponse, LlmError> {
-        let conversation_id = request.conversaion_id.clone();
-        let request = self.build_openai_request(&request)?;
+        // telemerry, 主动延迟1ms, 强制让model invoke的span排位到下面
+        tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        let span = LlmSpan::make_span(&request.conversaion_id, &self.model);
+        span.record_input_message(
+            serde_json::to_string(&request.messages).inspect_err(|e| span.record_error(e))?,
+        );
 
-        let model_span = LlmSpan::new(conversation_id, &self.model);
+        let request = self
+            .build_openai_request(&request)
+            .inspect_err(|e| span.record_error(e))?;
 
         let completion = self
             .client
             .chat()
             .create(request)
-            .instrument(model_span.span())
-            .await?;
+            .await
+            .inspect_err(|err| {
+                span.record_error(err.to_string());
+            })?;
 
         let usage = completion
             .usage
             .as_ref()
             .map_or_else(Usage::default, Usage::from);
 
-        model_span.record_usage(usage.input_tokens, usage.output_tokens);
+        span.record_usage(usage.input_tokens, usage.output_tokens);
 
         let Some(choice) = completion.choices.into_iter().next() else {
             return Err(LlmError::other("模型没有返回内容"));
         };
 
-        Ok(openai_response_message_to_model_response(
-            choice.message,
-            usage,
-        ))
+        let response = openai_response_message_to_model_response(choice.message, usage);
+        span.record_output_message(
+            serde_json::to_string(&response).inspect_err(|e| span.record_error(e))?,
+        );
+
+        Ok(response)
     }
 
     async fn invoke_streamable(

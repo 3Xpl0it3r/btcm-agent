@@ -3,6 +3,7 @@
 use schemars::{JsonSchema, schema_for};
 use serde::Deserialize;
 
+use crate::context::Message;
 use crate::llm::LlmBuilder;
 use crate::tools::error::ToolError;
 use crate::tools::{Tool, ToolResponse, ToolSpec};
@@ -47,7 +48,7 @@ impl Tool for SubAgentTool {
 
         let output = self
             .agent
-            .run(&RunContext::anonymous(), AgentInput::new(input.context))
+            .run(&RunContext::anonymous(), Message::user(input.context))
             .await
             .map_err(|err| ToolError::other(err.to_string()))?;
 

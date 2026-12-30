@@ -1,7 +1,7 @@
 // Copyright 2026 btcm-agent Project Authors. Licensed under Apache-2.0.
 
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::{Value, json};
 
 #[derive(Clone, Debug)]
 pub struct ToolSpec {
@@ -30,7 +30,7 @@ impl ToolSpec {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug)]
 pub enum ToolCallRequest {
     Function(FunctionCall),
     Custom(CustomToolCall),
@@ -82,6 +82,102 @@ impl ToolResponse {
     pub fn new(content: impl Into<String>) -> Self {
         Self {
             content: content.into(),
+        }
+    }
+}
+
+// openai风格
+
+impl Serialize for ToolCallRequest {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let value = match self {
+            ToolCallRequest::Function(call) => json!({
+                "id": &call.id,
+                "type": "function",
+                "function": {
+                    "name": &call.name,
+                    "arguments": &call.arguments,
+                },
+            }),
+            ToolCallRequest::Custom(call) => json!({
+                "id": &call.id,
+                "type": "custom",
+                "custom": {
+                    "name": &call.name,
+                    "input": &call.input,
+                },
+            }),
+        };
+
+        value.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for ToolCallRequest {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        use serde::de::Error as _;
+
+        let value = Value::deserialize(deserializer)?;
+        let object = value
+            .as_object()
+            .ok_or_else(|| D::Error::custom("必须是object 对象"))?;
+        let id = object
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| D::Error::custom("toolcall 缺少字段: 'id'"))?;
+        let call_type = object
+            .get("type")
+            .and_then(Value::as_str)
+            .ok_or_else(|| D::Error::custom("toolcall 缺少字段:'type'"))?;
+
+        match call_type {
+            "function" => {
+                let function = object
+                    .get("function")
+                    .and_then(Value::as_object)
+                    .ok_or_else(|| D::Error::custom("toolcall 缺少字段: 'function'"))?;
+                let name = function
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| D::Error::custom("toolcall 缺少字段: 'name'"))?;
+                let arguments = function
+                    .get("arguments")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| D::Error::custom("toolcall 缺少字段: 'arguments'"))?;
+
+                Ok(ToolCallRequest::Function(FunctionCall {
+                    id: id.to_string(),
+                    name: name.to_string(),
+                    arguments: arguments.to_string(),
+                }))
+            }
+            "custom" => {
+                let custom = object
+                    .get("custom")
+                    .and_then(Value::as_object)
+                    .ok_or_else(|| D::Error::custom("custom 缺少字段: custom "))?;
+                let name = custom
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| D::Error::custom("custom 缺少字段: 'name'"))?;
+                let input = custom
+                    .get("input")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| D::Error::custom("custom 缺少字段: 'input'"))?;
+
+                Ok(ToolCallRequest::Custom(CustomToolCall {
+                    id: id.to_string(),
+                    name: name.to_string(),
+                    input: input.to_string(),
+                }))
+            }
+            other => Err(D::Error::custom(format!("未知的工具调用类型: {other}"))),
         }
     }
 }

@@ -4,19 +4,19 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use futures::StreamExt;
-use tracing::instrument;
+use tracing::Instrument;
 
 use crate::context::Message;
 use crate::llm::{InvokeModelRequest, Model, Usage};
 use crate::memory::MemoryStore;
-use crate::telemetry::span::AgentSpan;
+use crate::telemetry::span::{AgentSpan, ToolCallSpan, trace_event};
 use crate::tools::ToolBox;
 use crate::tools::{FunctionCall, ToolCallRequest, ToolResponse};
 
 use super::context::RunContext;
 use super::error::AgentError;
 use super::output_tool::OUTPUT_TOOL_NAME;
-use super::types::{AgentInput, AgentOutput, AgentStream, StreamEvent};
+use super::types::{AgentOutput, AgentStream, StreamEvent};
 
 const DEFAULT_MAX_STEPS: u32 = 10;
 const DEFAULT_MAX_TOOL_RESULT_CHARS: usize = 4000;
@@ -51,14 +51,16 @@ impl BaseAgent {
     }
 
     // 非流式执行
-    #[instrument(name = "agent.run", skip(self, ctx))]
-    pub async fn run(
-        &self,
-        ctx: &RunContext,
-        input: AgentInput,
-    ) -> Result<AgentOutput, AgentError> {
+    pub async fn run(&self, ctx: &RunContext, input: Message) -> Result<AgentOutput, AgentError> {
         // otel
-        let span = AgentSpan::make_span(&self.id);
+        let span = AgentSpan::make_span(&self.id, "run");
+        span.reocord_input_message(serde_json::to_string(&input)?);
+        span.in_scope(|| {
+            drop(trace_event(
+                &self.id,
+                serde_json::to_string(&input).unwrap_or_default(),
+            ));
+        });
 
         let tools_spec = self.toolbox.list();
 
@@ -77,23 +79,32 @@ impl BaseAgent {
             history.extend(session);
         };
 
-        history.push(Message::user(&input.content));
+        history.push(input.clone());
 
         let mut usage = Usage::default();
 
         for _ in 1..=self.max_steps {
             let invoke_request =
                 InvokeModelRequest::new(&self.id, history.clone(), tools_spec.clone());
-            let model_response = self.llm.invoke(invoke_request).await?;
+            let model_response = self
+                .llm
+                .invoke(invoke_request)
+                .instrument(span.clone())
+                .await
+                .inspect_err(|e| span.record_error(e))?;
+
             usage.accumulate(&model_response.usage);
 
             if model_response.tool_calls.is_empty() {
-                let output =
-                    final_answer(self.id.clone(), &model_response.content)?.with_usage(usage);
+                let output = final_answer(self.id.clone(), &model_response.content)
+                    .inspect_err(|e| span.record_error(e))
+                    .inspect(|result| span.reocord_output_message(&result.content))?
+                    .with_usage(usage);
+
                 // 运行结束，压缩session，只保留当前用户提问，已经大模型反馈信息
                 let compacted_history = vec![
                     Message::system(&self.system_prompt),
-                    Message::user(&input.content),
+                    input.clone(),
                     Message::assistant(&output.content),
                 ];
                 ctx.session
@@ -112,7 +123,10 @@ impl BaseAgent {
             for tool_call in model_response.tool_calls {
                 let call_id = tool_call.id().to_string();
                 let is_output = tool_call.name() == OUTPUT_TOOL_NAME;
-                match execute_tool(&self.toolbox, tool_call).await {
+                match execute_tool(&self.id, &self.toolbox, tool_call)
+                    .instrument(span.clone())
+                    .await
+                {
                     Ok(resp) if is_output => {
                         let value: serde_json::Value = serde_json::from_str(&resp.content)?;
                         let output = AgentOutput {
@@ -123,12 +137,13 @@ impl BaseAgent {
                         };
                         let compacted_history = vec![
                             Message::system(&self.system_prompt),
-                            Message::user(&input.content),
+                            input.clone(),
                             Message::assistant(&output.content),
                         ];
                         ctx.session
                             .as_ref()
                             .map(|s| s.persistent(&compacted_history));
+                        span.reocord_output_message(output.content.clone());
                         return Ok(output);
                     }
                     Ok(resp) => {
@@ -149,10 +164,12 @@ impl BaseAgent {
             ctx.session.as_ref().map(|s| s.persistent(&history));
         }
 
-        Err(AgentError::max_steps_exceeded(self.max_steps))
+        let err = AgentError::max_steps_exceeded(self.max_steps);
+        span.record_error(err.to_string());
+        Err(err)
     }
 
-    pub fn run_stream(&self, ctx: &RunContext, input: AgentInput) -> AgentStream<'_> {
+    pub fn run_stream(&self, ctx: &RunContext, input: Message) -> AgentStream<'_> {
         let model = Arc::clone(&self.llm);
         let tools = Arc::clone(&self.toolbox);
         let max_steps = self.max_steps;
@@ -161,7 +178,6 @@ impl BaseAgent {
         let memory = self.memory.clone();
         let agent_id = self.id.clone();
         let session = ctx.session.clone();
-        let input = input.content().to_string();
 
         Box::pin(async_stream::try_stream! {
             let tools_spec = tools.list();
@@ -179,7 +195,7 @@ impl BaseAgent {
                 history.extend(loaded_session);
             };
 
-            history.push(Message::user(&input));
+            history.push(input.clone());
 
 
             let mut usage = Usage::default();
@@ -238,7 +254,7 @@ impl BaseAgent {
                     // 运行结束，压缩session，只保留当前用户提问，已经大模型反馈信息
                     let compacted_history = vec![
                         Message::system(&system_prompt),
-                        Message::user(&input),
+                        input.clone(),
                         Message::assistant(&output.content),
                     ];
                     session
@@ -273,7 +289,7 @@ impl BaseAgent {
                     };
 
                     // 工具失败不中断流程，把错误文本喂回模型。
-                    let (result, is_error) = match execute_tool(&tools, call).await {
+                    let (result, is_error) = match execute_tool(&agent_id,&tools, call).await {
                         Ok(resp) => (resp.content, false),
                         Err(err) => (err.to_string(), true),
                     };
@@ -292,7 +308,7 @@ impl BaseAgent {
                         };
                         let compacted_history = vec![
                             Message::system(&system_prompt),
-                            Message::user(&input),
+                            input.clone(),
                             Message::assistant(&output.content),
                         ];
                         session
@@ -353,15 +369,22 @@ fn final_answer(id: String, content: &str) -> Result<AgentOutput, AgentError> {
 }
 
 pub(crate) async fn execute_tool(
+    converation_id: impl Into<String>,
     tools: &ToolBox,
     req: ToolCallRequest,
 ) -> Result<ToolResponse, AgentError> {
+    let span = ToolCallSpan::make_span(converation_id.into());
     let resp = match &req {
         ToolCallRequest::Function(call) => {
-            let tool = tools.get(&call.name)?;
-            tool.run(call.arguments.clone()).await?
+            span.record_tool_name(&call.name);
+            let tool = tools.get(&call.name).inspect_err(|e| span.record_err(e))?;
+            tool.run(call.arguments.clone())
+                .await
+                .inspect(|result| span.record_tool_result(&result.content))
+                .inspect_err(|e| span.record_err(e))?
         }
         ToolCallRequest::Custom(_call) => {
+            span.record_err("不支持的命令");
             return Err(AgentError::other("不支持的命令"));
         }
     };

@@ -11,9 +11,9 @@ async fn main() -> Result<(), AgentError> {
     let question = std::env::args().skip(1).collect::<Vec<String>>().join(" ");
 
     let agent = Agent::new(AgentConfig::from_env()?)?;
-    println!("current_session_id {}", agent.session_id());
+    tracing::info!("current_session_id {}", agent.session_id());
     let output = agent.run(AgentInput::new(question)).await?;
-    println!("{output}");
+    tracing::info!("{output}");
 
     Ok(())
 }

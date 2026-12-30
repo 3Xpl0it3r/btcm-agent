@@ -14,7 +14,7 @@ pub struct ToolBox {
 }
 
 impl ToolBox {
-    pub fn new() -> Self {
+    pub fn with_builtin() -> Self {
         let mut toolbox = ToolBox::default();
         if let Ok(search) = SearchTool::from_env() {
             toolbox.add(search).unwrap();
